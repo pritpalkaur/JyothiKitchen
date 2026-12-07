@@ -1,0 +1,23 @@
+@import "tailwindcss";
+
+/* Jyothi Kitchen brand tokens ("Jyothi" = flame / light) */
+@theme {
+  --color-brand-50: #fff8eb;
+  --color-brand-100: #ffecc6;
+  --color-brand-200: #ffd588;
+  --color-brand-300: #ffb94a;
+  --color-brand-400: #ff9f20;
+  --color-brand-500: #f97b07;
+  --color-brand-600: #dd5702;
+  --color-brand-700: #b73a06;
+  --color-brand-800: #942c0c;
+  --color-brand-900: #7a260d;
+  --color-ink: #1f1a17;
+  --color-cream: #fffaf3;
+  --font-display: "Poppins", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif;
+}
+
+html, body {
+  @apply bg-cream text-ink font-sans antialiased;
+}
