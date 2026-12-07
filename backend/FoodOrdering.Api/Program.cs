@@ -89,6 +89,7 @@ try
 catch (Exception ex) when (ex is not HostAbortedException)
 {
     Log.Fatal(ex, "Application terminated unexpectedly");
+    Environment.ExitCode = 1; // let hosts/scripts detect the failed start
 }
 finally
 {

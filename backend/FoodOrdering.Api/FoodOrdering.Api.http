@@ -1,0 +1,19 @@
+# Jyothi Kitchen API - sample requests
+# Run with the VS Code "REST Client" extension or Visual Studio (click "Send Request").
+# Start the API first:  dotnet run --project FoodOrdering.Api --launch-profile http
+
+@baseUrl = http://localhost:5153
+
+### Health check (API + database)
+GET {{baseUrl}}/health
+
+### Store info: fees, opening hours, open now (Singapore time)
+GET {{baseUrl}}/api/v1/store
+Accept: application/json
+
+### Same request with your own correlation id - look for it in the response header and the console log
+GET {{baseUrl}}/api/v1/store
+X-Correlation-ID: my-test-001
+
+### Unknown route -> 404 problem+json
+GET {{baseUrl}}/api/v1/does-not-exist
