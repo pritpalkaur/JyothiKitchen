@@ -1,4 +1,6 @@
 using FluentValidation;
+using FoodOrdering.Application.Admin.Catalogue;
+using FoodOrdering.Application.Admin.Orders;
 using FoodOrdering.Application.Catalogue;
 using FoodOrdering.Application.Store;
 using Microsoft.Extensions.DependencyInjection;
@@ -14,6 +16,8 @@ public static class DependencyInjection
 
         services.AddScoped<IStoreService, StoreService>();
         services.AddScoped<ICatalogueService, CatalogueService>();
+        services.AddScoped<IAdminCatalogueService, AdminCatalogueService>();
+        services.AddScoped<IAdminOrderService, AdminOrderService>();
 
         return services;
     }

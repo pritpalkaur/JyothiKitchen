@@ -492,3 +492,6 @@ node_modules/
 dist/
 .angular/
 coverage/
+
+# Uploaded dish pictures (local image storage)
+**/wwwroot/uploads/

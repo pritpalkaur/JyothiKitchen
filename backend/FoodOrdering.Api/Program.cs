@@ -1,10 +1,19 @@
 using System.Reflection;
+using System.Text;
 using System.Text.Json.Serialization;
+using System.Threading.RateLimiting;
+using FoodOrdering.Api.Common;
 using FoodOrdering.Api.Filters;
 using FoodOrdering.Api.Middleware;
 using FoodOrdering.Application;
 using FoodOrdering.Infrastructure;
+using FoodOrdering.Infrastructure.Identity;
 using FoodOrdering.Infrastructure.Persistence;
+using FoodOrdering.Infrastructure.Storage;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.Extensions.FileProviders;
+using Microsoft.Extensions.Options;
+using Microsoft.IdentityModel.Tokens;
 using Serilog;
 
 // Startup logger for errors before the host is built; replaced by the configured logger below.
@@ -31,7 +40,61 @@ try
     {
         if (ctx.HttpContext.Items[CorrelationIdMiddleware.ItemKey] is string correlationId)
             ctx.ProblemDetails.Extensions["correlationId"] = correlationId;
+
+        // Give framework-generated responses (auth challenges, rate limits) the same stable codes as ours.
+        if (!ctx.ProblemDetails.Extensions.ContainsKey("code"))
+        {
+            var code = ctx.ProblemDetails.Status switch
+            {
+                StatusCodes.Status401Unauthorized => "unauthorized",
+                StatusCodes.Status403Forbidden => "forbidden",
+                StatusCodes.Status404NotFound => "not_found",
+                StatusCodes.Status429TooManyRequests => "too_many_requests",
+                _ => null,
+            };
+            if (code is not null) ctx.ProblemDetails.Extensions["code"] = code;
+        }
     });
+
+    // JWT bearer authentication; signing settings come from JwtOptions (validated on start).
+    builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJwtBearer();
+    builder.Services.AddOptions<JwtBearerOptions>(JwtBearerDefaults.AuthenticationScheme)
+        .Configure<IOptions<JwtOptions>, TimeProvider>((options, jwt, clock) =>
+        {
+            var skew = TimeSpan.FromSeconds(30);
+            options.MapInboundClaims = false;
+            options.TokenValidationParameters = new TokenValidationParameters
+            {
+                ValidIssuer = jwt.Value.Issuer,
+                ValidAudience = jwt.Value.Audience,
+                IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwt.Value.Key)),
+                ValidAlgorithms = [SecurityAlgorithms.HmacSha256],
+                NameClaimType = "name",
+                RoleClaimType = "role",
+                ClockSkew = skew,
+                // Check expiry against the app's TimeProvider (the same clock that issued the token).
+                LifetimeValidator = (notBefore, expires, _, _) =>
+                {
+                    var now = clock.GetUtcNow().UtcDateTime;
+                    return expires is not null && expires.Value > now - skew && (notBefore is null || notBefore.Value <= now + skew);
+                },
+            };
+        });
+    builder.Services.AddAuthorizationBuilder()
+        .AddPolicy(AuthPolicies.Admin, policy => policy.RequireAuthenticatedUser().RequireRole(FoodOrdering.Application.Auth.Roles.Admin));
+
+    var authPermitLimit = builder.Configuration.GetValue("RateLimiting:AuthPermitLimit", 10);
+    builder.Services.AddRateLimiter(options =>
+    {
+        options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+        options.AddPolicy(RateLimitPolicies.Auth, http => RateLimitPartition.GetFixedWindowLimiter(
+            http.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+            _ => new FixedWindowRateLimiterOptions { PermitLimit = authPermitLimit, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
+    });
+
+    // Uploaded pictures live under the content root unless an absolute path is configured.
+    builder.Services.PostConfigure<ImageStorageOptions>(o =>
+        o.RootPath = Path.GetFullPath(Path.Combine(builder.Environment.ContentRootPath, o.RootPath)));
     builder.Services.AddExceptionHandler<GlobalExceptionHandler>();
 
     builder.Services
@@ -53,6 +116,19 @@ try
             if (File.Exists(xml)) c.IncludeXmlComments(xml);
         }
         c.SupportNonNullableReferenceTypes();
+
+        // "Authorize" button: paste the accessToken from POST /api/v1/auth/login.
+        c.AddSecurityDefinition("Bearer", new()
+        {
+            Type = Microsoft.OpenApi.Models.SecuritySchemeType.Http,
+            Scheme = "bearer",
+            BearerFormat = "JWT",
+            Description = "Access token from POST /api/v1/auth/login",
+        });
+        c.AddSecurityRequirement(new()
+        {
+            [new() { Reference = new() { Type = Microsoft.OpenApi.Models.ReferenceType.SecurityScheme, Id = "Bearer" } }] = [],
+        });
     });
     builder.Services.AddHealthChecks();
 
@@ -81,7 +157,25 @@ try
     }
 
     app.UseHttpsRedirection();
+
+    var storage = app.Services.GetRequiredService<IOptions<ImageStorageOptions>>().Value;
+    Directory.CreateDirectory(storage.RootPath);
+    app.UseStaticFiles(new StaticFileOptions
+    {
+        FileProvider = new PhysicalFileProvider(storage.RootPath),
+        RequestPath = storage.RequestPath,
+        ServeUnknownFileTypes = false,
+        OnPrepareResponse = ctx =>
+        {
+            ctx.Context.Response.Headers.XContentTypeOptions = "nosniff";
+            // File names are random and never reused, so they can be cached for a long time.
+            ctx.Context.Response.Headers.CacheControl = "public, max-age=2592000, immutable";
+        },
+    });
+
     app.UseCors(FrontendCors);
+    app.UseRateLimiter();
+    app.UseAuthentication();
     app.UseAuthorization();
 
     app.MapControllers();

@@ -1,3 +1,6 @@
+using System.Net.Http.Headers;
+using System.Net.Http.Json;
+using System.Text.Json;
 using FluentValidation;
 using FoodOrdering.Infrastructure.Persistence;
 using FoodOrdering.Infrastructure.Persistence.Interceptors;
@@ -7,6 +10,7 @@ using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Time.Testing;
@@ -23,12 +27,24 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
 
     private readonly SqliteConnection _connection = new("DataSource=:memory:");
 
+    public const string AdminEmail = "admin@test.jyothikitchen.sg";
+    public const string AdminPassword = "Test-Admin-Pass-123";
+
     public FakeTimeProvider Clock { get; } = new(FixedUtcNow);
+
+    /// <summary>Per-factory folder for uploaded pictures, deleted on dispose.</summary>
+    public string UploadsPath { get; } = Path.Combine(Path.GetTempPath(), "jk-tests-" + Guid.NewGuid().ToString("N"));
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         builder.UseEnvironment("Testing");
         builder.UseSetting("ConnectionStrings:DefaultConnection", "unused-replaced-by-sqlite");
+        builder.UseSetting("Jwt:Key", "test-signing-key-that-is-at-least-32-bytes-long!");
+        builder.UseSetting("AdminSeed:Email", AdminEmail);
+        builder.UseSetting("AdminSeed:Password", AdminPassword);
+        builder.UseSetting("Seed:SampleOrders", "true");
+        builder.UseSetting("RateLimiting:AuthPermitLimit", "1000");
+        builder.UseSetting("ImageStorage:RootPath", UploadsPath);
 
         builder.ConfigureTestServices(services =>
         {
@@ -37,6 +53,7 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
             services.RemoveAll<DbContextOptions<AppDbContext>>();
             services.AddDbContext<AppDbContext>((sp, options) => options
                 .UseSqlite(_connection)
+                .ReplaceService<IModelCustomizer, SqliteModelCustomizer>()
                 .AddInterceptors(sp.GetRequiredService<AuditableEntityInterceptor>()));
 
             services.RemoveAll<TimeProvider>();
@@ -46,6 +63,22 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
             services.AddControllers().AddApplicationPart(typeof(ApiFactory).Assembly);
             services.AddScoped<IValidator<SampleAddressRequest>, SampleAddressRequestValidator>();
         });
+    }
+
+    /// <summary>An HTTPS client that keeps cookies (the refresh cookie is Secure).</summary>
+    public HttpClient CreateHttpsClient() =>
+        CreateClient(new WebApplicationFactoryClientOptions { BaseAddress = new Uri("https://localhost"), HandleCookies = true });
+
+    /// <summary>A client already signed in as the seeded admin.</summary>
+    public async Task<HttpClient> CreateAdminClientAsync()
+    {
+        var client = CreateHttpsClient();
+        var response = await client.PostAsJsonAsync("/api/v1/auth/login", new { email = AdminEmail, password = AdminPassword });
+        if (!response.IsSuccessStatusCode)
+            throw new InvalidOperationException($"Admin login failed: {(int)response.StatusCode} {await response.Content.ReadAsStringAsync()}");
+        var body = await response.Content.ReadFromJsonAsync<JsonElement>();
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", body.GetProperty("accessToken").GetString());
+        return client;
     }
 
     protected override void ConfigureClient(HttpClient client)
@@ -73,6 +106,10 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
     protected override void Dispose(bool disposing)
     {
         base.Dispose(disposing);
-        if (disposing) _connection.Dispose();
+        if (disposing)
+        {
+            _connection.Dispose();
+            try { if (Directory.Exists(UploadsPath)) Directory.Delete(UploadsPath, recursive: true); } catch (IOException) { }
+        }
     }
 }

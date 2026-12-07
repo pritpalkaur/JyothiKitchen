@@ -1,8 +1,14 @@
+using FoodOrdering.Application.Admin.Catalogue;
+using FoodOrdering.Application.Admin.Orders;
+using FoodOrdering.Application.Auth;
 using FoodOrdering.Application.Common.Interfaces;
+using FoodOrdering.Infrastructure.Identity;
 using FoodOrdering.Infrastructure.Persistence;
 using FoodOrdering.Infrastructure.Persistence.Repositories;
 using FoodOrdering.Infrastructure.Persistence.Interceptors;
 using FoodOrdering.Infrastructure.Persistence.Seed;
+using FoodOrdering.Infrastructure.Storage;
+using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -11,7 +17,7 @@ namespace FoodOrdering.Infrastructure;
 
 public static class DependencyInjection
 {
-    /// <summary>Registers infrastructure services (EF Core DbContext, seeding; Identity/JWT in Phase 4).</summary>
+    /// <summary>Registers infrastructure services (EF Core, Identity, JWT issuing, image storage, seeding).</summary>
     public static IServiceCollection AddInfrastructure(this IServiceCollection services, IConfiguration configuration)
     {
         var connectionString = configuration.GetConnectionString("DefaultConnection");
@@ -29,11 +35,36 @@ public static class DependencyInjection
             })
             .AddInterceptors(sp.GetRequiredService<AuditableEntityInterceptor>()));
 
+        // Identity (users, roles, password hashing, lockout). Sign-in is token based, so no cookies/SignInManager.
+        services.AddIdentityCore<ApplicationUser>(options =>
+            {
+                options.User.RequireUniqueEmail = true;
+                options.Password.RequiredLength = 10;
+                options.Password.RequireNonAlphanumeric = false;
+                options.Lockout.MaxFailedAccessAttempts = 5;
+                options.Lockout.DefaultLockoutTimeSpan = TimeSpan.FromMinutes(5);
+                options.Lockout.AllowedForNewUsers = true;
+            })
+            .AddRoles<IdentityRole>()
+            .AddEntityFrameworkStores<AppDbContext>();
+
+        services.AddOptions<JwtOptions>()
+            .Bind(configuration.GetSection(JwtOptions.SectionName))
+            .ValidateDataAnnotations()
+            .ValidateOnStart();
+        services.Configure<AdminSeedOptions>(configuration.GetSection(AdminSeedOptions.SectionName));
+        services.Configure<ImageStorageOptions>(configuration.GetSection(ImageStorageOptions.SectionName));
+
+        services.AddScoped<IAuthService, AuthService>();
+        services.AddSingleton<IImageStorage, LocalImageStorage>();
+
         services.AddScoped<DbSeeder>();
 
         services.AddScoped<IUnitOfWork, UnitOfWork>();
         services.AddScoped<IStoreSettingsRepository, StoreSettingsRepository>();
         services.AddScoped<ICatalogueRepository, CatalogueRepository>();
+        services.AddScoped<IAdminCatalogueRepository, AdminCatalogueRepository>();
+        services.AddScoped<IOrderRepository, OrderRepository>();
 
         services.AddHealthChecks().AddDbContextCheck<AppDbContext>("database");
 
