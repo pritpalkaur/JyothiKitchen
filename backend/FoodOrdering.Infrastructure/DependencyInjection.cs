@@ -1,4 +1,6 @@
+using FoodOrdering.Application.Common.Interfaces;
 using FoodOrdering.Infrastructure.Persistence;
+using FoodOrdering.Infrastructure.Persistence.Repositories;
 using FoodOrdering.Infrastructure.Persistence.Interceptors;
 using FoodOrdering.Infrastructure.Persistence.Seed;
 using Microsoft.EntityFrameworkCore;
@@ -28,6 +30,9 @@ public static class DependencyInjection
             .AddInterceptors(sp.GetRequiredService<AuditableEntityInterceptor>()));
 
         services.AddScoped<DbSeeder>();
+
+        services.AddScoped<IUnitOfWork, UnitOfWork>();
+        services.AddScoped<IStoreSettingsRepository, StoreSettingsRepository>();
 
         services.AddHealthChecks().AddDbContextCheck<AppDbContext>("database");
 

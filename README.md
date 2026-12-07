@@ -94,11 +94,27 @@ npm start          # http://localhost:4200
 npm test
 ```
 
+## API conventions
+
+- **Routes:** every route starts with `/api/v1/`, for example `GET /api/v1/store`. JSON uses camelCase, and enums are strings such as `"Delivery"`.
+- **Errors:** every error is [RFC 7807](https://www.rfc-editor.org/rfc/rfc7807) `application/problem+json`. Each one has a stable `code` and a `correlationId`.
+
+| Status | When | `code` example |
+|---|---|---|
+| 400 | Validation failed (`errors` holds field messages, keyed in camelCase) | `validation_failed` |
+| 404 | Resource not found | `store_not_configured` |
+| 409 | Concurrent edit or conflict | `concurrency_conflict` |
+| 422 | Business rule violated | `business_rule` |
+| 500 | Unexpected error (details are logged, never returned) | `server_error` |
+
+- **Correlation IDs:** send `X-Correlation-ID` to trace a request. If you don't, one is generated. Either way it comes back in the response header and appears on every log line.
+- **Phone numbers:** inputs like `9123 4567` or `+65 9123-4567` are accepted and stored as `+6591234567`.
+
 ## Roadmap
 
 - [x] Phase 1: Scaffolding and repository
 - [x] Phase 2: Domain model and database
-- [ ] Phase 3: API foundation (error handling, validation, logging)
+- [x] Phase 3: API foundation (error handling, validation, logging)
 - [ ] Phase 4: Authentication (Identity + JWT + refresh tokens)
 - [ ] Phase 5: Catalogue API (menu, customisation, deals)
 - [ ] Phase 6: Cart and checkout (server-side pricing, GST, delivery rules)

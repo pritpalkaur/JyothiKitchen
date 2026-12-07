@@ -1,3 +1,7 @@
+using System.Reflection;
+using System.Text.Json.Serialization;
+using FoodOrdering.Api.Filters;
+using FoodOrdering.Api.Middleware;
 using FoodOrdering.Application;
 using FoodOrdering.Infrastructure;
 using FoodOrdering.Infrastructure.Persistence;
@@ -20,20 +24,48 @@ try
         .AddApplication()
         .AddInfrastructure(builder.Configuration);
 
-    builder.Services.AddControllers();
+    builder.Services.AddProblemDetails(options => options.CustomizeProblemDetails = ctx =>
+    {
+        if (ctx.HttpContext.Items[CorrelationIdMiddleware.ItemKey] is string correlationId)
+            ctx.ProblemDetails.Extensions["correlationId"] = correlationId;
+    });
+    builder.Services.AddExceptionHandler<GlobalExceptionHandler>();
+
+    builder.Services
+        .AddControllers(options => options.Filters.Add<FluentValidationFilter>())
+        .AddJsonOptions(options => options.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter()));
+
     builder.Services.AddEndpointsApiExplorer();
     builder.Services.AddSwaggerGen(c =>
-        c.SwaggerDoc("v1", new() { Title = "Jyothi Kitchen API", Version = "v1" }));
+    {
+        c.SwaggerDoc("v1", new()
+        {
+            Title = "Jyothi Kitchen API",
+            Version = "v1",
+            Description = "Online ordering API for Jyothi Kitchen, Singapore. Prices are in SGD and include 9% GST.",
+        });
+        foreach (var assembly in new[] { Assembly.GetExecutingAssembly(), typeof(FoodOrdering.Application.AssemblyReference).Assembly })
+        {
+            var xml = Path.Combine(AppContext.BaseDirectory, $"{assembly.GetName().Name}.xml");
+            if (File.Exists(xml)) c.IncludeXmlComments(xml);
+        }
+        c.SupportNonNullableReferenceTypes();
+    });
     builder.Services.AddHealthChecks();
 
     const string FrontendCors = "Frontend";
     builder.Services.AddCors(options => options.AddPolicy(FrontendCors, policy => policy
         .WithOrigins(builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>() ?? [])
         .AllowAnyHeader()
-        .AllowAnyMethod()));
+        .AllowAnyMethod()
+        .WithExposedHeaders(CorrelationIdMiddleware.HeaderName)));
 
     var app = builder.Build();
 
+    // Order matters: correlation id first so every later log line (incl. errors) carries it.
+    app.UseMiddleware<CorrelationIdMiddleware>();
+    app.UseExceptionHandler();
+    app.UseStatusCodePages();
     app.UseSerilogRequestLogging();
 
     if (app.Environment.IsDevelopment())
@@ -42,7 +74,7 @@ try
         await app.Services.InitialiseDatabaseAsync();
 
         app.UseSwagger();
-        app.UseSwaggerUI();
+        app.UseSwaggerUI(c => c.DocumentTitle = "Jyothi Kitchen API");
     }
 
     app.UseHttpsRedirection();
@@ -60,7 +92,7 @@ catch (Exception ex) when (ex is not HostAbortedException)
 }
 finally
 {
-    Log.CloseAndFlush();
+    await Log.CloseAndFlushAsync();
 }
 
 // Exposed for WebApplicationFactory integration tests.

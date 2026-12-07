@@ -1,4 +1,5 @@
 using FluentValidation;
+using FoodOrdering.Application.Store;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace FoodOrdering.Application;
@@ -9,6 +10,9 @@ public static class DependencyInjection
     public static IServiceCollection AddApplication(this IServiceCollection services)
     {
         services.AddValidatorsFromAssembly(typeof(AssemblyReference).Assembly, includeInternalTypes: true);
+
+        services.AddScoped<IStoreService, StoreService>();
+
         return services;
     }
 }
