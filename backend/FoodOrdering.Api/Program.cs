@@ -7,9 +7,12 @@ using FoodOrdering.Infrastructure;
 using FoodOrdering.Infrastructure.Persistence;
 using Serilog;
 
+// Startup logger for errors before the host is built; replaced by the configured logger below.
+// (Not a reloadable "bootstrap" logger: those can only be frozen once per process, which breaks
+// running several in-memory API hosts in parallel in integration tests.)
 Log.Logger = new LoggerConfiguration()
     .WriteTo.Console()
-    .CreateBootstrapLogger();
+    .CreateLogger();
 
 try
 {

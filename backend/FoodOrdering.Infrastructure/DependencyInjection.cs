@@ -33,6 +33,7 @@ public static class DependencyInjection
 
         services.AddScoped<IUnitOfWork, UnitOfWork>();
         services.AddScoped<IStoreSettingsRepository, StoreSettingsRepository>();
+        services.AddScoped<ICatalogueRepository, CatalogueRepository>();
 
         services.AddHealthChecks().AddDbContextCheck<AppDbContext>("database");
 

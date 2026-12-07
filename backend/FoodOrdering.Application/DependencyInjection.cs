@@ -1,4 +1,5 @@
 using FluentValidation;
+using FoodOrdering.Application.Catalogue;
 using FoodOrdering.Application.Store;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -12,6 +13,7 @@ public static class DependencyInjection
         services.AddValidatorsFromAssembly(typeof(AssemblyReference).Assembly, includeInternalTypes: true);
 
         services.AddScoped<IStoreService, StoreService>();
+        services.AddScoped<ICatalogueService, CatalogueService>();
 
         return services;
     }

@@ -116,7 +116,8 @@ npm test
 - [x] Phase 2: Domain model and database
 - [x] Phase 3: API foundation (error handling, validation, logging)
 - [ ] Phase 4: Authentication (Identity + JWT + refresh tokens)
-- [ ] Phase 5: Catalogue API (menu, customisation, deals)
+- [ ] Phase 5b: Catalogue admin endpoints (create/edit dishes, prices, availability)
+- [x] Phase 5a: Catalogue API, public read (categories, menu filters, dish options, deals)
 - [ ] Phase 6: Cart and checkout (server-side pricing, GST, delivery rules)
 - [ ] Phase 7: Orders and tracking
 - [ ] Phase 8: Angular storefront

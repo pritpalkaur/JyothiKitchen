@@ -17,3 +17,40 @@ X-Correlation-ID: my-test-001
 
 ### Unknown route -> 404 problem+json
 GET {{baseUrl}}/api/v1/does-not-exist
+
+### ---------------- Menu ----------------
+
+### All categories (with dish counts)
+GET {{baseUrl}}/api/v1/categories
+
+### Whole menu
+GET {{baseUrl}}/api/v1/menu
+
+### Biryani & rice only
+GET {{baseUrl}}/api/v1/menu?category=biryani-rice
+
+### Vegetarian, mild or less
+GET {{baseUrl}}/api/v1/menu?vegetarian=true&maxSpice=Mild
+
+### Search (name or description)
+GET {{baseUrl}}/api/v1/menu?search=paneer
+
+### Featured dishes
+GET {{baseUrl}}/api/v1/menu?featured=true
+
+### One dish with customisation options
+GET {{baseUrl}}/api/v1/menu/butter-chicken
+
+### Unknown dish -> 404
+GET {{baseUrl}}/api/v1/menu/pizza-margherita
+
+### Invalid filter -> 400 validation problem
+GET {{baseUrl}}/api/v1/menu?maxSpice=Volcanic
+
+### ---------------- Deals ----------------
+
+### Current deals
+GET {{baseUrl}}/api/v1/deals
+
+### One deal with its slots and eligible dishes
+GET {{baseUrl}}/api/v1/deals/curry-night-for-two
