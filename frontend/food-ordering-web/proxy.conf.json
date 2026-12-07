@@ -1,0 +1,14 @@
+{
+  "/api": {
+    "target": "https://localhost:7260",
+    "secure": false,
+    "changeOrigin": false,
+    "logLevel": "warn"
+  },
+  "/uploads": {
+    "target": "https://localhost:7260",
+    "secure": false,
+    "changeOrigin": false,
+    "logLevel": "warn"
+  }
+}
