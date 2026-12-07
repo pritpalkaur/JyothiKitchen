@@ -1,6 +1,5 @@
-import { computed, effect, inject, Injectable, signal } from '@angular/core';
+import { computed, effect, Injectable, signal } from '@angular/core';
 import { OrderType } from '../api/api.models';
-import { StoreInfoService } from '../store/store-info';
 
 export interface CartLine {
   /** Same dish with the same choices shares a key, so adding it again bumps the quantity. */
@@ -13,11 +12,18 @@ export interface CartLine {
   quantity: number;
   /** Human-readable choices, e.g. "Spice level: Hot". */
   details: string[];
-  /** Selected option choice ids (items) or dish ids per slot (deals), for checkout later. */
+  /** Selected option choice ids (dishes only). */
   selections: number[];
+  /** Dish ids picked for each slot (deals only). */
+  dealSelections?: DealSlotSelection[];
 }
 
-const STORAGE_KEY = 'jk.cart.v1';
+export interface DealSlotSelection {
+  slotId: number;
+  menuItemIds: number[];
+}
+
+const STORAGE_KEY = 'jk.cart.v2'; // v2: deals remember which slot each dish was picked for
 const MAX_QTY = 20;
 
 interface StoredCart {
@@ -26,12 +32,11 @@ interface StoredCart {
 }
 
 /**
- * Client-side cart. Totals here are an estimate for display: the server will re-price
- * the order at checkout (Phase 6), so nothing here is trusted for payment.
+ * Client-side cart, saved in localStorage. Totals here are only a quick estimate for the header;
+ * the cart and checkout pages show the server's quote (POST /orders/quote), which is what gets charged.
  */
 @Injectable({ providedIn: 'root' })
 export class CartService {
-  private readonly store = inject(StoreInfoService);
   private readonly stored = load();
 
   readonly lines = signal<CartLine[]>(this.stored.lines);
@@ -40,41 +45,12 @@ export class CartService {
   readonly count = computed(() => this.lines().reduce((n, l) => n + l.quantity, 0));
   readonly subtotal = computed(() => round(this.lines().reduce((s, l) => s + l.unitPrice * l.quantity, 0)));
 
-  readonly deliveryFee = computed(() => {
-    const info = this.store.info();
-    if (!info || this.orderType() !== 'Delivery' || this.count() === 0) return 0;
-    const free = info.freeDeliveryThreshold;
-    return free !== null && this.subtotal() >= free ? 0 : info.deliveryFee;
-  });
-
-  readonly total = computed(() => round(this.subtotal() + this.deliveryFee()));
-
-  /** GST already included in the total (prices are GST-inclusive). */
-  readonly gstIncluded = computed(() => {
-    const rate = this.store.info()?.gstRate ?? 0.09;
-    return round((this.total() * rate) / (1 + rate));
-  });
-
-  /** How much more is needed to reach the delivery minimum, or 0. */
-  readonly shortOfMinimum = computed(() => {
-    const info = this.store.info();
-    if (!info || this.orderType() !== 'Delivery') return 0;
-    return Math.max(0, round(info.minimumDeliveryOrder - this.subtotal()));
-  });
-
-  /** How much more is needed for free delivery, or null if not applicable. */
-  readonly shortOfFreeDelivery = computed(() => {
-    const info = this.store.info();
-    if (!info || this.orderType() !== 'Delivery' || info.freeDeliveryThreshold === null) return null;
-    const gap = round(info.freeDeliveryThreshold - this.subtotal());
-    return gap > 0 ? gap : null;
-  });
-
   constructor() {
     effect(() => {
       const data: StoredCart = { lines: this.lines(), orderType: this.orderType() };
       try {
         localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+        localStorage.removeItem('jk.cart.v1');
       } catch {
         // Storage full or blocked (private mode): the cart still works for this visit.
       }
@@ -82,7 +58,10 @@ export class CartService {
   }
 
   add(line: Omit<CartLine, 'key' | 'quantity'>, quantity = 1): void {
-    const key = `${line.kind}:${line.slug}:${[...line.selections].sort((a, b) => a - b).join(',')}`;
+    const choices = line.kind === 'deal'
+      ? (line.dealSelections ?? []).map((s) => `${s.slotId}=${s.menuItemIds.join('+')}`).join(';')
+      : [...line.selections].sort((a, b) => a - b).join(',');
+    const key = `${line.kind}:${line.slug}:${choices}`;
     this.lines.update((lines) => {
       const existing = lines.find((l) => l.key === key);
       if (existing) {
@@ -127,5 +106,9 @@ function load(): StoredCart {
 
 function isLine(l: unknown): l is CartLine {
   const x = l as CartLine;
-  return !!x && typeof x.key === 'string' && typeof x.unitPrice === 'number' && typeof x.quantity === 'number' && x.quantity > 0;
+  return (
+    !!x && typeof x.key === 'string' && typeof x.slug === 'string' && typeof x.unitPrice === 'number' &&
+    typeof x.quantity === 'number' && x.quantity > 0 && Array.isArray(x.selections) &&
+    (x.kind === 'item' || (x.kind === 'deal' && Array.isArray(x.dealSelections)))
+  );
 }

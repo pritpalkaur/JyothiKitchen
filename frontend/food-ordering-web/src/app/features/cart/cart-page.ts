@@ -1,12 +1,14 @@
 import { CurrencyPipe } from '@angular/common';
-import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
 import { RouterLink } from '@angular/router';
+import { describeError } from '../../core/api/catalogue-api';
+import { quoteResource } from '../../core/api/checkout-api';
 import { CartService } from '../../core/cart/cart';
-import { StoreInfoService } from '../../core/store/store-info';
+import { OrderSummary } from './order-summary';
 
 @Component({
   selector: 'app-cart-page',
-  imports: [RouterLink, CurrencyPipe],
+  imports: [RouterLink, CurrencyPipe, OrderSummary],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="mx-auto max-w-5xl px-4 py-8">
@@ -23,32 +25,35 @@ import { StoreInfoService } from '../../core/store/store-info';
         </div>
       } @else {
         <div class="mt-6 grid gap-8 lg:grid-cols-[1fr_22rem]">
-          <!-- Lines -->
           <ul class="divide-y divide-brand-100 rounded-2xl bg-white ring-1 ring-brand-100">
-            @for (line of cart.lines(); track line.key) {
-              <li class="flex flex-wrap items-start gap-4 p-4">
+            @for (line of cart.lines(); track line.key; let i = $index) {
+              @let q = quoteLine(i);
+              <li class="flex flex-wrap items-start gap-4 p-4" [class.bg-red-50]="q?.problem">
                 <div class="min-w-0 flex-1">
                   <a [routerLink]="[line.kind === 'deal' ? '/deals' : '/menu', line.slug]" class="font-semibold hover:text-brand-600">{{ line.name }}</a>
                   @if (line.kind === 'deal') { <span class="ml-2 rounded-full bg-brand-100 px-2 py-0.5 text-xs text-brand-800">Deal</span> }
                   @for (d of line.details; track $index) {
                     <p class="text-sm text-ink/60">{{ d }}</p>
                   }
-                  <p class="mt-1 text-sm text-ink/70">{{ line.unitPrice | currency: 'SGD' : 'S$' }} each</p>
+                  @if (q?.problem) {
+                    <p class="mt-1 text-sm font-medium text-red-700" role="alert">{{ q!.problem }}</p>
+                  } @else {
+                    <p class="mt-1 text-sm text-ink/70">{{ (q?.unitPrice ?? line.unitPrice) | currency: 'SGD' : 'S$' }} each</p>
+                  }
                 </div>
-                <div class="flex items-center rounded-full ring-1 ring-brand-200">
+                <div class="flex items-center rounded-full bg-white ring-1 ring-brand-200">
                   <button type="button" class="px-3 py-1" [attr.aria-label]="'Decrease ' + line.name" (click)="cart.setQuantity(line.key, line.quantity - 1)">−</button>
                   <span class="w-7 text-center font-semibold">{{ line.quantity }}</span>
                   <button type="button" class="px-3 py-1" [attr.aria-label]="'Increase ' + line.name" (click)="cart.setQuantity(line.key, line.quantity + 1)">+</button>
                 </div>
                 <div class="w-24 text-right">
-                  <p class="font-semibold">{{ line.unitPrice * line.quantity | currency: 'SGD' : 'S$' }}</p>
+                  <p class="font-semibold">{{ q?.problem ? '—' : ((q?.lineTotal ?? line.unitPrice * line.quantity) | currency: 'SGD' : 'S$') }}</p>
                   <button type="button" class="text-xs text-red-700 hover:underline" (click)="cart.remove(line.key)">Remove</button>
                 </div>
               </li>
             }
           </ul>
 
-          <!-- Summary -->
           <aside class="h-fit space-y-4 rounded-2xl bg-white p-5 ring-1 ring-brand-100">
             <div class="grid grid-cols-2 rounded-full bg-cream p-1 text-sm font-semibold" role="radiogroup" aria-label="Order type">
               <button type="button" role="radio" [attr.aria-checked]="cart.orderType() === 'Delivery'" (click)="cart.orderType.set('Delivery')"
@@ -57,50 +62,20 @@ import { StoreInfoService } from '../../core/store/store-info';
                 class="rounded-full py-2" [class]="cart.orderType() === 'Pickup' ? 'bg-brand-500 text-white' : 'text-ink'">Self-Pickup</button>
             </div>
 
-            @if (store.info(); as info) {
-              <p class="text-xs text-ink/60">
-                @if (cart.orderType() === 'Delivery') {
-                  Delivery in about {{ info.deliveryEstimateMinutes }} min.
-                } @else {
-                  Ready for pickup in about {{ info.pickupPrepMinutes }} min.
-                }
-              </p>
+            @if (quote.error()) {
+              <p class="rounded-lg bg-red-50 p-3 text-sm text-red-800" role="alert">{{ errorText(quote.error()) }}
+                <button type="button" class="font-semibold underline" (click)="quote.reload()">Retry</button></p>
+            } @else if (quote.hasValue()) {
+              <app-order-summary [quote]="quote.value()" [updating]="quote.isLoading()" />
+            } @else {
+              <p class="py-6 text-center text-sm text-ink/60" role="status">Calculating…</p>
             }
 
-            <dl class="space-y-2 text-sm">
-              <div class="flex justify-between"><dt>Subtotal</dt><dd>{{ cart.subtotal() | currency: 'SGD' : 'S$' }}</dd></div>
-              @if (cart.orderType() === 'Delivery') {
-                <div class="flex justify-between">
-                  <dt>Delivery fee</dt>
-                  <dd>{{ cart.deliveryFee() === 0 ? 'Free' : (cart.deliveryFee() | currency: 'SGD' : 'S$') }}</dd>
-                </div>
-              }
-              <div class="flex justify-between border-t border-brand-100 pt-2 text-base font-bold">
-                <dt>Total</dt><dd>{{ cart.total() | currency: 'SGD' : 'S$' }}</dd>
-              </div>
-              <div class="flex justify-between text-xs text-ink/60"><dt>Includes GST</dt><dd>{{ cart.gstIncluded() | currency: 'SGD' : 'S$' }}</dd></div>
-            </dl>
-
-            @if (cart.shortOfMinimum() > 0) {
-              <p class="rounded-lg bg-amber-50 p-3 text-sm text-amber-900">
-                Add {{ cart.shortOfMinimum() | currency: 'SGD' : 'S$' }} more to reach the
-                {{ store.info()?.minimumDeliveryOrder | currency: 'SGD' : 'S$' }} delivery minimum.
-              </p>
-            } @else if (cart.shortOfFreeDelivery(); as gap) {
-              <p class="rounded-lg bg-brand-50 p-3 text-sm text-brand-800">Add {{ gap | currency: 'SGD' : 'S$' }} more for free delivery.</p>
-            }
-
-            @if (store.info(); as info) {
-              @if (!info.isOpenNow || !info.isAcceptingOrders) {
-                <p class="rounded-lg bg-red-50 p-3 text-sm text-red-800">We're closed right now. You can still build your cart.</p>
-              }
-            }
-
-            <button type="button" disabled
-              class="w-full cursor-not-allowed rounded-full bg-brand-500 py-3 font-semibold text-white opacity-50">
+            <a routerLink="/checkout" [class.pointer-events-none]="!canCheckout()" [class.opacity-50]="!canCheckout()"
+              [attr.aria-disabled]="!canCheckout()" [attr.tabindex]="canCheckout() ? null : -1"
+              class="block w-full rounded-full bg-brand-500 py-3 text-center font-semibold text-white hover:bg-brand-600">
               Checkout
-            </button>
-            <p class="text-center text-xs text-ink/60">Online checkout is coming soon. Final prices are confirmed at checkout.</p>
+            </a>
             <button type="button" class="w-full text-sm text-ink/60 hover:underline" (click)="cart.clear()">Empty cart</button>
           </aside>
         </div>
@@ -110,5 +85,11 @@ import { StoreInfoService } from '../../core/store/store-info';
 })
 export class CartPage {
   protected readonly cart = inject(CartService);
-  protected readonly store = inject(StoreInfoService);
+  protected readonly quote = quoteResource(this.cart.lines, this.cart.orderType);
+  protected readonly errorText = describeError;
+  protected readonly canCheckout = computed(() => this.quote.hasValue() && !this.quote.isLoading() && this.quote.value().canPlaceOrder);
+
+  protected quoteLine(index: number) {
+    return this.quote.hasValue() ? this.quote.value().lines.find((l) => l.index === index) : undefined;
+  }
 }

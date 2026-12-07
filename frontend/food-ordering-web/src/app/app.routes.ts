@@ -81,6 +81,16 @@ export const routes: Routes = [
         title: 'Cart | Jyothi Kitchen',
       },
       {
+        path: 'checkout',
+        loadComponent: () => import('./features/checkout/checkout').then((m) => m.Checkout),
+        title: 'Checkout | Jyothi Kitchen',
+      },
+      {
+        path: 'order/:publicId',
+        loadComponent: () => import('./features/checkout/order-confirmation').then((m) => m.OrderConfirmation),
+        title: 'Your order | Jyothi Kitchen',
+      },
+      {
         path: 'track',
         loadComponent: () => import('./features/track/track-order').then((m) => m.TrackOrder),
         title: 'Track Order | Jyothi Kitchen',

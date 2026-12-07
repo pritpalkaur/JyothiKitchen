@@ -94,9 +94,8 @@ export class DealDetail {
       const names = picks[s.id].map((id) => s.eligibleItems.find((i) => i.id === id)?.name ?? '?');
       return `${s.name}: ${names.join(', ')}`;
     });
-    // Slot order matters for a deal, so keep selections in slot order (not sorted by the cart key).
-    const selections = d.slots.flatMap((s) => picks[s.id]);
-    this.cart.add({ kind: 'deal', slug: d.slug, name: d.name, unitPrice: d.price, details, selections });
+    const dealSelections = d.slots.map((s) => ({ slotId: s.id, menuItemIds: [...picks[s.id]] }));
+    this.cart.add({ kind: 'deal', slug: d.slug, name: d.name, unitPrice: d.price, details, selections: [], dealSelections });
     void this.router.navigate(['/cart']);
   }
 }
