@@ -1,5 +1,6 @@
 using FoodOrdering.Application;
 using FoodOrdering.Infrastructure;
+using FoodOrdering.Infrastructure.Persistence;
 using Serilog;
 
 Log.Logger = new LoggerConfiguration()
@@ -37,6 +38,9 @@ try
 
     if (app.Environment.IsDevelopment())
     {
+        // Production applies migrations via a migration bundle/script in the deployment pipeline.
+        await app.Services.InitialiseDatabaseAsync();
+
         app.UseSwagger();
         app.UseSwaggerUI();
     }
@@ -48,7 +52,7 @@ try
     app.MapControllers();
     app.MapHealthChecks("/health");
 
-    app.Run();
+    await app.RunAsync();
 }
 catch (Exception ex) when (ex is not HostAbortedException)
 {

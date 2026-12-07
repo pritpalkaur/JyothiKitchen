@@ -13,17 +13,17 @@ public class LayerDependencyTests
 
     [Fact]
     public void Domain_HasNoProjectDependencies() =>
-        ReferencedProjectNames(typeof(Domain.AssemblyReference).Assembly).ShouldBeEmpty();
+        ReferencedProjectNames(typeof(global::FoodOrdering.Domain.AssemblyReference).Assembly).ShouldBeEmpty();
 
     [Fact]
     public void Application_DependsOnlyOnDomain()
     {
-        ReferencedProjectNames(typeof(Application.AssemblyReference).Assembly)
+        ReferencedProjectNames(typeof(global::FoodOrdering.Application.AssemblyReference).Assembly)
             .ShouldAllBe(n => n == "FoodOrdering.Domain");
     }
 
     [Fact]
     public void Infrastructure_DoesNotDependOnApi() =>
-        ReferencedProjectNames(typeof(Infrastructure.AssemblyReference).Assembly)
+        ReferencedProjectNames(typeof(global::FoodOrdering.Infrastructure.AssemblyReference).Assembly)
             .ShouldNotContain("FoodOrdering.Api");
 }

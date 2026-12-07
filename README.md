@@ -50,6 +50,8 @@ dotnet run --project FoodOrdering.Api --launch-profile https
 - Swagger UI: https://localhost:7260/swagger
 - Health check: https://localhost:7260/health
 
+In Development the API **applies migrations and seeds the starter menu automatically** on startup.
+
 The development connection string is in `FoodOrdering.Api/appsettings.Development.json` (Windows auth, `Server=localhost`). Change it if you use a named instance such as `.\SQLEXPRESS`.
 
 Secrets (such as the JWT signing key) are **never committed**. Use user-secrets:
@@ -58,6 +60,30 @@ Secrets (such as the JWT signing key) are **never committed**. Use user-secrets:
 cd backend/FoodOrdering.Api
 dotnet user-secrets set "Jwt:Key" "<a-long-random-secret>"
 ```
+
+### Database / migrations
+
+The EF Core CLI is pinned as a local tool:
+
+```bash
+dotnet tool restore
+cd backend
+
+# add a migration
+dotnet ef migrations add <Name> -p FoodOrdering.Infrastructure -s FoodOrdering.Api -o Persistence/Migrations
+
+# apply migrations manually
+dotnet ef database update -p FoodOrdering.Infrastructure -s FoodOrdering.Api
+```
+
+Seed data (`Infrastructure/Persistence/Seed/MenuSeedData.cs`) includes:
+
+- **Menu:** 9 categories and 47 Indian dishes
+- **Customisation:** 8 option groups (spice level, portion size, rice or bread add-ons, and others)
+- **Deals:** 4 combo deals
+- **Store settings:** delivery fee $5, free delivery from $60, $20 minimum for delivery, open daily 11:00–22:00
+
+The store's contact details are placeholders to update in the admin panel.
 
 ### Frontend
 
@@ -71,7 +97,7 @@ npm test
 ## Roadmap
 
 - [x] Phase 1: Scaffolding and repository
-- [ ] Phase 2: Domain model and database
+- [x] Phase 2: Domain model and database
 - [ ] Phase 3: API foundation (error handling, validation, logging)
 - [ ] Phase 4: Authentication (Identity + JWT + refresh tokens)
 - [ ] Phase 5: Catalogue API (menu, customisation, deals)
