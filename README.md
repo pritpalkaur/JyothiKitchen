@@ -102,6 +102,17 @@ npm test
 
 In development the dev server proxies `/api` and `/uploads` to `https://localhost:7260` (`proxy.conf.json`), so the app and API share one origin, which the HttpOnly refresh cookie needs. Start the API first.
 
+## Checkout
+
+Guest checkout. The browser never sends prices: it sends dish and deal slugs, option-choice ids and deal-slot picks, and the server prices everything from the database.
+
+- `POST /api/v1/orders/quote` returns line prices, delivery fee, total, GST and estimated minutes. Lines that can't be ordered (sold out, missing a required option, invalid deal pick) come back with a `problem`, and order-level blockers (store closed, below the delivery minimum) come back in `issues`. The cart and checkout pages show this quote.
+- `POST /api/v1/orders` places the order and returns `201` with the confirmation. It returns `409 price_changed` if the total differs from the `expectedTotal` the customer saw, and `422 order_not_placeable` if the order can't be placed right now.
+- `GET /api/v1/orders/{publicId}` returns the customer's confirmation and status page (`/order/{publicId}` in the app). The id is a non-guessable GUID, and the phone number is masked.
+- **Payment:** cash on delivery for delivery orders, pay at counter for pickup. Card and PayNow are not supported yet.
+- **Rules:** delivery costs S$5, free from S$60, with a S$20 minimum (all from store settings). Orders are as soon as possible only, with up to 30 lines and 20 of each item. Order numbers are random (`JK-XXXXXX`). Placing orders is rate-limited per IP (`RateLimiting:CheckoutPermitLimit`).
+- **Opening hours:** orders are refused outside opening hours. In Development, `Ordering:AllowOrdersWhenClosed` is `true` so you can test at any time.
+
 ## Admin
 
 Admins sign in at `/admin` with email and password (`POST /api/v1/auth/login`).
@@ -124,8 +135,8 @@ All `/api/v1/admin/*` routes require the `Admin` role (401 without a token, 403 
 | 401 | Missing, invalid or expired token; wrong password | `unauthorized`, `invalid_credentials` |
 | 403 | Signed in without the required role | `forbidden` |
 | 404 | Resource not found | `store_not_configured` |
-| 409 | Concurrent edit or conflict | `concurrency_conflict` |
-| 422 | Business rule violated | `business_rule` |
+| 409 | Concurrent edit or conflict; prices changed at checkout | `concurrency_conflict`, `price_changed` |
+| 422 | Business rule violated; order can't be placed now | `business_rule`, `order_not_placeable` |
 | 500 | Unexpected error (details are logged, never returned) | `server_error` |
 
 - **Correlation IDs:** send `X-Correlation-ID` to trace a request. If you don't, one is generated. Either way it comes back in the response header and appears on every log line.
@@ -139,9 +150,9 @@ All `/api/v1/admin/*` routes require the `Admin` role (401 without a token, 403 
 - [x] Phase 4: Authentication (Identity + JWT + refresh tokens)
 - [x] Phase 5b: Catalogue admin endpoints (create/edit dishes, prices, availability, pictures)
 - [x] Phase 5a: Catalogue API, public read (categories, menu filters, dish options, deals)
-- [ ] Phase 6: Cart and checkout (server-side pricing, GST, delivery rules)
+- [x] Phase 6: Cart and checkout (server-side pricing, GST, delivery rules; cash on delivery / pay at counter)
 - [ ] Phase 7: Orders and tracking
-- [x] Phase 8: Angular storefront (menu, deals, cart; checkout waits on Phase 6)
+- [x] Phase 8: Angular storefront (menu, deals, cart, checkout, order confirmation)
 - [ ] Phase 9: Admin panel (dishes and order viewing done; order status updates, categories, deals and settings to do)
 - [ ] Phase 10: Tests, hardening and documentation
 
