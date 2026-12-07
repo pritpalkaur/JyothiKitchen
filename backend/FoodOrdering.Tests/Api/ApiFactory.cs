@@ -44,6 +44,7 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
         builder.UseSetting("AdminSeed:Password", AdminPassword);
         builder.UseSetting("Seed:SampleOrders", "true");
         builder.UseSetting("RateLimiting:AuthPermitLimit", "1000");
+        builder.UseSetting("RateLimiting:CheckoutPermitLimit", "1000");
         builder.UseSetting("ImageStorage:RootPath", UploadsPath);
 
         builder.ConfigureTestServices(services =>

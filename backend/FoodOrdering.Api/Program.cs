@@ -84,12 +84,16 @@ try
         .AddPolicy(AuthPolicies.Admin, policy => policy.RequireAuthenticatedUser().RequireRole(FoodOrdering.Application.Auth.Roles.Admin));
 
     var authPermitLimit = builder.Configuration.GetValue("RateLimiting:AuthPermitLimit", 10);
+    var checkoutPermitLimit = builder.Configuration.GetValue("RateLimiting:CheckoutPermitLimit", 10);
     builder.Services.AddRateLimiter(options =>
     {
         options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
         options.AddPolicy(RateLimitPolicies.Auth, http => RateLimitPartition.GetFixedWindowLimiter(
             http.Connection.RemoteIpAddress?.ToString() ?? "unknown",
             _ => new FixedWindowRateLimiterOptions { PermitLimit = authPermitLimit, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
+        options.AddPolicy(RateLimitPolicies.Checkout, http => RateLimitPartition.GetFixedWindowLimiter(
+            http.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+            _ => new FixedWindowRateLimiterOptions { PermitLimit = checkoutPermitLimit, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
     });
 
     // Uploaded pictures live under the content root unless an absolute path is configured.

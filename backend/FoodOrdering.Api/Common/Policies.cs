@@ -10,4 +10,7 @@ public static class RateLimitPolicies
 {
     /// <summary>Per-IP limit on sign-in and refresh, to slow password guessing.</summary>
     public const string Auth = "auth";
+
+    /// <summary>Per-IP limit on placing orders, against scripted spam orders.</summary>
+    public const string Checkout = "checkout";
 }

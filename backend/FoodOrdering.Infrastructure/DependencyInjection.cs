@@ -1,6 +1,7 @@
 using FoodOrdering.Application.Admin.Catalogue;
 using FoodOrdering.Application.Admin.Orders;
 using FoodOrdering.Application.Auth;
+using FoodOrdering.Application.Ordering;
 using FoodOrdering.Application.Common.Interfaces;
 using FoodOrdering.Infrastructure.Identity;
 using FoodOrdering.Infrastructure.Persistence;
@@ -54,6 +55,7 @@ public static class DependencyInjection
             .ValidateOnStart();
         services.Configure<AdminSeedOptions>(configuration.GetSection(AdminSeedOptions.SectionName));
         services.Configure<ImageStorageOptions>(configuration.GetSection(ImageStorageOptions.SectionName));
+        services.Configure<OrderingOptions>(configuration.GetSection(OrderingOptions.SectionName));
 
         services.AddScoped<IAuthService, AuthService>();
         services.AddSingleton<IImageStorage, LocalImageStorage>();
@@ -64,7 +66,10 @@ public static class DependencyInjection
         services.AddScoped<IStoreSettingsRepository, StoreSettingsRepository>();
         services.AddScoped<ICatalogueRepository, CatalogueRepository>();
         services.AddScoped<IAdminCatalogueRepository, AdminCatalogueRepository>();
-        services.AddScoped<IOrderRepository, OrderRepository>();
+        services.AddScoped<OrderRepository>();
+        services.AddScoped<IOrderRepository>(sp => sp.GetRequiredService<OrderRepository>());
+        services.AddScoped<ICheckoutOrderRepository>(sp => sp.GetRequiredService<OrderRepository>());
+        services.AddScoped<ICheckoutCatalogueRepository, CheckoutCatalogueRepository>();
 
         services.AddHealthChecks().AddDbContextCheck<AppDbContext>("database");
 

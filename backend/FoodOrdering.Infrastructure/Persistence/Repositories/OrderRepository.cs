@@ -1,10 +1,11 @@
 using FoodOrdering.Application.Admin.Orders;
+using FoodOrdering.Application.Ordering;
 using FoodOrdering.Domain.Ordering;
 using Microsoft.EntityFrameworkCore;
 
 namespace FoodOrdering.Infrastructure.Persistence.Repositories;
 
-internal sealed class OrderRepository(AppDbContext db) : IOrderRepository
+internal sealed class OrderRepository(AppDbContext db) : IOrderRepository, ICheckoutOrderRepository
 {
     public async Task<(IReadOnlyList<Order> Items, int TotalCount)> GetPagedAsync(OrderFilter filter, CancellationToken cancellationToken = default)
     {
@@ -44,4 +45,17 @@ internal sealed class OrderRepository(AppDbContext db) : IOrderRepository
             .Include(o => o.StatusHistory)
             .AsSplitQuery()
             .FirstOrDefaultAsync(o => o.Id == id, cancellationToken);
+
+    public Task<bool> OrderNumberExistsAsync(string orderNumber, CancellationToken cancellationToken = default) =>
+        db.Orders.AnyAsync(o => o.OrderNumber == orderNumber, cancellationToken);
+
+    public void Add(Order order) => db.Orders.Add(order);
+
+    public Task<Order?> GetByPublicIdAsync(Guid publicId, CancellationToken cancellationToken = default) =>
+        db.Orders
+            .AsNoTracking()
+            .Include(o => o.Items).ThenInclude(i => i.Options)
+            .Include(o => o.StatusHistory)
+            .AsSplitQuery()
+            .FirstOrDefaultAsync(o => o.PublicId == publicId, cancellationToken);
 }
