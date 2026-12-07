@@ -58,8 +58,14 @@ Secrets (such as the JWT signing key) are **never committed**. Use user-secrets:
 
 ```bash
 cd backend/FoodOrdering.Api
-dotnet user-secrets set "Jwt:Key" "<a-long-random-secret>"
+dotnet user-secrets set "Jwt:Key" "<a-long-random-secret, at least 32 bytes>"
+
+# First admin account, created on startup in Development if it doesn't exist
+dotnet user-secrets set "AdminSeed:Email" "admin@example.com"
+dotnet user-secrets set "AdminSeed:Password" "<at least 10 characters>"
 ```
+
+The API refuses to start without a valid `Jwt:Key`. In Development, `Seed:SampleOrders` adds a few demo orders so the admin order screens have data before checkout exists.
 
 ### Database / migrations
 
@@ -90,9 +96,22 @@ The store's contact details are placeholders to update in the admin panel.
 ```bash
 cd frontend/food-ordering-web
 npm install
-npm start          # http://localhost:4200
+npm start          # http://localhost:4200  (admin: http://localhost:4200/admin)
 npm test
 ```
+
+In development the dev server proxies `/api` and `/uploads` to `https://localhost:7260` (`proxy.conf.json`), so the app and API share one origin, which the HttpOnly refresh cookie needs. Start the API first.
+
+## Admin
+
+Admins sign in at `/admin` with email and password (`POST /api/v1/auth/login`).
+
+- **Tokens:** a 15-minute JWT access token, kept in memory, and a 7-day refresh token in an `HttpOnly; Secure; SameSite=Strict` cookie scoped to `/api/v1/auth`. Refresh tokens rotate on every use. Reusing an old one revokes every session for that user.
+- **Protection:** 5 failed sign-ins lock the account for 5 minutes, and sign-in and refresh are rate-limited per IP.
+- **Dishes:** add, edit, mark sold out, and upload or remove a picture (`/api/v1/admin/menu-items`). Pictures are JPEG, PNG or WebP up to 2 MB, checked by their contents, and saved under random names in `wwwroot/uploads` (git-ignored).
+- **Orders:** a list with status, type, search and Singapore-date filters and paging, plus order detail (`/api/v1/admin/orders`).
+
+All `/api/v1/admin/*` routes require the `Admin` role (401 without a token, 403 without the role). In Swagger, click **Authorize** and paste the `accessToken` from login.
 
 ## API conventions
 
@@ -102,6 +121,8 @@ npm test
 | Status | When | `code` example |
 |---|---|---|
 | 400 | Validation failed (`errors` holds field messages, keyed in camelCase) | `validation_failed` |
+| 401 | Missing, invalid or expired token; wrong password | `unauthorized`, `invalid_credentials` |
+| 403 | Signed in without the required role | `forbidden` |
 | 404 | Resource not found | `store_not_configured` |
 | 409 | Concurrent edit or conflict | `concurrency_conflict` |
 | 422 | Business rule violated | `business_rule` |
@@ -115,13 +136,13 @@ npm test
 - [x] Phase 1: Scaffolding and repository
 - [x] Phase 2: Domain model and database
 - [x] Phase 3: API foundation (error handling, validation, logging)
-- [ ] Phase 4: Authentication (Identity + JWT + refresh tokens)
-- [ ] Phase 5b: Catalogue admin endpoints (create/edit dishes, prices, availability)
+- [x] Phase 4: Authentication (Identity + JWT + refresh tokens)
+- [x] Phase 5b: Catalogue admin endpoints (create/edit dishes, prices, availability, pictures)
 - [x] Phase 5a: Catalogue API, public read (categories, menu filters, dish options, deals)
 - [ ] Phase 6: Cart and checkout (server-side pricing, GST, delivery rules)
 - [ ] Phase 7: Orders and tracking
-- [ ] Phase 8: Angular storefront
-- [ ] Phase 9: Admin panel
+- [x] Phase 8: Angular storefront (menu, deals, cart; checkout waits on Phase 6)
+- [ ] Phase 9: Admin panel (dishes and order viewing done; order status updates, categories, deals and settings to do)
 - [ ] Phase 10: Tests, hardening and documentation
 
 ## Branding
